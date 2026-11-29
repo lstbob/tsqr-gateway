@@ -53,6 +53,20 @@ public class ReverseProxyConfigTests
         Assert.Null(route["AuthorizationPolicy"]);
     }
 
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void TicketSubmitRoute_RequiresAuthentication(string fileName)
+    {
+        var configuration = Load(fileName);
+        var route = configuration.GetSection("ReverseProxy:Routes").GetChildren()
+            .SingleOrDefault(candidate => candidate.Key == "support-tickets-submit");
+
+        Assert.NotNull(route);
+        Assert.Equal("support", route["ClusterId"]);
+        Assert.Equal("Authenticated", route["AuthorizationPolicy"]);
+    }
+
     [Fact]
     public void JwtAudience_IsGateway()
     {
