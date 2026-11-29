@@ -4,6 +4,7 @@
   </Folder>
   <Folder Name="/tests/">
     <Project Path="tests/TSQR.Gateway.E2E/TSQR.Gateway.E2E.csproj" />
+    <Project Path="tests/TSQR.Gateway.IntegrationTests/TSQR.Gateway.IntegrationTests.csproj" />
     <Project Path="tests/TSQR.Gateway.Tests/TSQR.Gateway.Tests.csproj" />
   </Folder>
 </Solution>
