@@ -10,5 +10,5 @@ Feature: Gateway public routes
   @e2e @api @REQ-9
   Scenario: A visitor reads content
     Given I am not signed in
-    When I send a GET request to "/api/content/about"
-    Then the response status is not a server error
+    When I send a GET request to "/api/content/about-us"
+    Then the response status is 200
