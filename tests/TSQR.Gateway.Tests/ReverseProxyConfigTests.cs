@@ -67,6 +67,20 @@ public class ReverseProxyConfigTests
         Assert.Equal("Authenticated", route["AuthorizationPolicy"]);
     }
 
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void QuickRegisterRoute_RequiresAuthentication(string fileName)
+    {
+        var configuration = Load(fileName);
+        var route = configuration.GetSection("ReverseProxy:Routes").GetChildren()
+            .SingleOrDefault(candidate => candidate.Key == "communities-quick-register");
+
+        Assert.NotNull(route);
+        Assert.Equal("communities", route["ClusterId"]);
+        Assert.Equal("Authenticated", route["AuthorizationPolicy"]);
+    }
+
     [Fact]
     public void JwtAudience_IsGateway()
     {
