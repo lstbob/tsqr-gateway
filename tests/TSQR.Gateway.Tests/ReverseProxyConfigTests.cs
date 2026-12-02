@@ -72,6 +72,22 @@ public class ReverseProxyConfigTests
     }
 
     [Theory]
+    [InlineData("appsettings.json", "support-uptime")]
+    [InlineData("appsettings.Docker.json", "support-uptime")]
+    [InlineData("appsettings.json", "support-contact")]
+    [InlineData("appsettings.Docker.json", "support-contact")]
+    public void PublicSupportRoute_ExchangesTheTokenOfASignedInCaller(string fileName, string routeId)
+    {
+        var configuration = Load(fileName);
+        var route = configuration.GetSection("ReverseProxy:Routes").GetChildren()
+            .SingleOrDefault(candidate => candidate.Key == routeId);
+
+        Assert.NotNull(route);
+        Assert.Null(route["AuthorizationPolicy"]);
+        Assert.Equal("Optional", route["Metadata:TokenExchange"]);
+    }
+
+    [Theory]
     [InlineData("appsettings.json")]
     [InlineData("appsettings.Docker.json")]
     public void QuickRegisterRoute_RequiresAuthentication(string fileName)
