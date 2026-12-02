@@ -54,13 +54,17 @@ public class ReverseProxyConfigTests
     }
 
     [Theory]
-    [InlineData("appsettings.json")]
-    [InlineData("appsettings.Docker.json")]
-    public void TicketSubmitRoute_RequiresAuthentication(string fileName)
+    [InlineData("appsettings.json", "support-tickets-submit")]
+    [InlineData("appsettings.Docker.json", "support-tickets-submit")]
+    [InlineData("appsettings.json", "support-tickets-read")]
+    [InlineData("appsettings.Docker.json", "support-tickets-read")]
+    [InlineData("appsettings.json", "support-tickets-get")]
+    [InlineData("appsettings.Docker.json", "support-tickets-get")]
+    public void TicketRoute_RequiresAuthentication(string fileName, string routeId)
     {
         var configuration = Load(fileName);
         var route = configuration.GetSection("ReverseProxy:Routes").GetChildren()
-            .SingleOrDefault(candidate => candidate.Key == "support-tickets-submit");
+            .SingleOrDefault(candidate => candidate.Key == routeId);
 
         Assert.NotNull(route);
         Assert.Equal("support", route["ClusterId"]);
