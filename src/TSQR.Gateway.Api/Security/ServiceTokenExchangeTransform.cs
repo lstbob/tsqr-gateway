@@ -1,5 +1,6 @@
 using System.Net.Http.Headers;
 using Microsoft.Extensions.DependencyInjection;
+using Yarp.ReverseProxy.Configuration;
 using Yarp.ReverseProxy.Transforms;
 using Yarp.ReverseProxy.Transforms.Builder;
 
@@ -9,17 +10,17 @@ public static class ServiceTokenExchangeTransform
 {
     public const string AuthenticatedPolicy = "Authenticated";
 
+    public const string ExchangeMetadataKey = "TokenExchange";
+    public const string OptionalExchange = "Optional";
+
     /// <summary>
     /// Replaces the user token with a short-lived service-scoped token before
-    /// YARP forwards the request. Public routes are left untouched because
-    /// their downstream endpoints do not require a token.
+    /// YARP forwards the request. A public route takes part only when its
+    /// metadata sets <c>TokenExchange</c> to <c>Optional</c>.
     /// </summary>
     public static void Add(TransformBuilderContext context)
     {
-        if (!string.Equals(
-                context.Route.AuthorizationPolicy,
-                AuthenticatedPolicy,
-                StringComparison.Ordinal))
+        if (!ExchangesToken(context.Route))
         {
             return;
         }
@@ -58,4 +59,10 @@ public static class ServiceTokenExchangeTransform
                 new AuthenticationHeaderValue("Bearer", serviceToken);
         });
     }
+
+    private static bool ExchangesToken(RouteConfig route) =>
+        string.Equals(route.AuthorizationPolicy, AuthenticatedPolicy, StringComparison.Ordinal)
+        || (route.Metadata is { } metadata
+            && metadata.TryGetValue(ExchangeMetadataKey, out var mode)
+            && string.Equals(mode, OptionalExchange, StringComparison.Ordinal));
 }
