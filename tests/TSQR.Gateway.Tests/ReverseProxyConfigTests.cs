@@ -33,8 +33,8 @@ public class ReverseProxyConfigTests
             Assert.True(route.GetSection("Match").Exists(), $"Route '{route.Key}' has no Match section.");
 
             var policy = route["AuthorizationPolicy"];
-            if (policy is not null)
-                Assert.Contains(policy, allowedPolicies);
+            Assert.NotNull(policy);
+            Assert.Contains(policy, allowedPolicies);
         }
     }
 
@@ -50,7 +50,7 @@ public class ReverseProxyConfigTests
         Assert.NotNull(route);
         Assert.Equal("autheo", route["ClusterId"]);
         Assert.Equal("/.well-known/jwks.json", route["Match:Path"]);
-        Assert.Null(route["AuthorizationPolicy"]);
+        Assert.Equal("Anonymous", route["AuthorizationPolicy"]);
     }
 
     [Theory]
@@ -83,7 +83,7 @@ public class ReverseProxyConfigTests
             .SingleOrDefault(candidate => candidate.Key == routeId);
 
         Assert.NotNull(route);
-        Assert.Null(route["AuthorizationPolicy"]);
+        Assert.Equal("Anonymous", route["AuthorizationPolicy"]);
         Assert.Equal("Optional", route["Metadata:TokenExchange"]);
     }
 
@@ -238,6 +238,130 @@ public class ReverseProxyConfigTests
                     $"Destination '{cluster.Key}/{destination.Key}' has no Address.");
             }
         }
+    }
+
+    private static readonly string[] PublicRoutes =
+    [
+        "autheo POST /api/auth/register",
+        "autheo POST /api/auth/login",
+        "autheo POST /api/auth/refresh",
+        "autheo GET /api/auth/health",
+        "autheo POST /api/auth/forgot-password",
+        "autheo POST /api/auth/reset-password",
+        "autheo GET /.well-known/jwks.json",
+        "support GET /api/apps",
+        "support GET /api/uptime/{**catch-all}",
+        "support GET /api/team",
+        "support GET /api/content/{**catch-all}",
+        "support POST /api/contact",
+        "support GET /api/support/health",
+        "identity GET /api/health",
+        "identity GET /api/profile/avatar/{userId}",
+        "tool-lib GET /api/dashboard/stats",
+        "tool-lib GET /api/manufacturers",
+        "tool-lib GET /api/tools",
+        "tool-lib GET /api/tools/{id}",
+        "tool-lib GET /api/tools/stats",
+        "communities GET /api/communities/countries",
+        "communities GET /api/communities/cities",
+        "communities GET /api/communities/neighbourhoods",
+        "communities GET /api/communities/dashboard/stats",
+        "communities GET /api/communities",
+        "communities GET /api/communities/{id}",
+        "ui ANY /{**catch-all}",
+    ];
+
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void Every_route_declares_a_policy(string fileName)
+    {
+        var routes = Load(fileName).GetSection("ReverseProxy:Routes").GetChildren().ToList();
+
+        Assert.NotEmpty(routes);
+        var undeclared = routes
+            .Where(route => route["AuthorizationPolicy"] is not ("Authenticated" or "Anonymous"))
+            .Select(route => route.Key)
+            .ToList();
+        Assert.Empty(undeclared);
+    }
+
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void Only_the_listed_public_routes_are_anonymous(string fileName)
+    {
+        var configuration = Load(fileName);
+
+        var mismatches = CompareWithPublicList(configuration);
+
+        Assert.Empty(mismatches);
+    }
+
+    [Fact]
+    public void A_policy_that_drifts_from_the_list_is_detected()
+    {
+        var configuration = new ConfigurationBuilder()
+            .SetBasePath(AppContext.BaseDirectory)
+            .AddJsonFile("appsettings.json", optional: false)
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["ReverseProxy:Routes:support-team:AuthorizationPolicy"] = "Authenticated",
+            })
+            .Build();
+
+        var mismatches = CompareWithPublicList(configuration);
+
+        Assert.Contains("support-team", mismatches);
+    }
+
+    [Fact]
+    public void Both_config_files_have_the_same_route_policies()
+    {
+        static Dictionary<string, string?> Policies(string file) =>
+            Load(file).GetSection("ReverseProxy:Routes").GetChildren()
+                .ToDictionary(route => route.Key, route => route["AuthorizationPolicy"]);
+
+        Assert.Equal(Policies("appsettings.json"), Policies("appsettings.Docker.json"));
+    }
+
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void RateLimiting_and_ForwardedHeaders_sections_are_valid(string fileName)
+    {
+        var configuration = Load(fileName);
+
+        Assert.True(configuration.GetValue<int>("RateLimiting:PermitLimit") > 0);
+        Assert.True(configuration.GetValue<int>("RateLimiting:WindowSeconds") > 0);
+        var networks = configuration.GetSection("ForwardedHeaders:TrustedNetworks").Get<string[]>();
+        Assert.NotNull(networks);
+        Assert.NotEmpty(networks);
+        foreach (var network in networks)
+            Assert.True(System.Net.IPNetwork.TryParse(network, out _), $"'{network}' is not a CIDR network.");
+    }
+
+    private static List<string> CompareWithPublicList(IConfiguration configuration)
+    {
+        var mismatches = new List<string>();
+        var listed = new HashSet<string>(PublicRoutes, StringComparer.Ordinal);
+        var seen = new HashSet<string>(StringComparer.Ordinal);
+
+        foreach (var route in configuration.GetSection("ReverseProxy:Routes").GetChildren())
+        {
+            var methods = route.GetSection("Match:Methods").GetChildren().Select(method => method.Value).ToList();
+            var method = methods.Count == 0 ? "ANY" : string.Join(",", methods);
+            var key = $"{route["ClusterId"]} {method} {route["Match:Path"]}";
+            var anonymous = route["AuthorizationPolicy"] == "Anonymous";
+            var isListed = listed.Contains(key);
+            if (isListed)
+                seen.Add(key);
+            if (anonymous != isListed)
+                mismatches.Add(route.Key);
+        }
+
+        mismatches.AddRange(listed.Except(seen).Select(key => $"missing:{key}"));
+        return mismatches;
     }
 
     private static IConfiguration Load(string fileName) =>

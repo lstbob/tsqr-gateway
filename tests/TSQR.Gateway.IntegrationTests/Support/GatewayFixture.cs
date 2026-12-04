@@ -1,10 +1,36 @@
+using Microsoft.AspNetCore.Builder;
 using System.Net.Http.Headers;
 using System.Text.Json;
+using System.Net;
+using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.TestHost;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.AspNetCore.Mvc.Testing;
 using TSQR.Gateway.Api.Controllers;
 
 namespace TSQR.Gateway.IntegrationTests.Support;
+
+public sealed class TestPeerStartupFilter : IStartupFilter
+{
+    public const string PeerHeader = "X-Test-Peer";
+
+    public Action<IApplicationBuilder> Configure(Action<IApplicationBuilder> next) =>
+        app =>
+        {
+            app.Use(async (context, continuation) =>
+            {
+                if (context.Request.Headers.TryGetValue(PeerHeader, out var peer)
+                    && IPAddress.TryParse(peer.ToString(), out var address))
+                {
+                    context.Connection.RemoteIpAddress = address;
+                }
+
+                await continuation();
+            });
+            next(app);
+        };
+}
 
 public sealed record ExchangeCall(string? Audience, string? Bearer, string? InternalKey);
 
@@ -19,6 +45,8 @@ public sealed class GatewayFixture : IAsyncLifetime
     private readonly Dictionary<string, FakeService> _services = new(StringComparer.Ordinal);
     private readonly object _gate = new();
     private readonly List<ExchangeCall> _exchangeCalls = [];
+    private readonly List<HttpClient> _extraClients = [];
+    private readonly List<WebApplicationFactory<BffController>> _extraFactories = [];
     private bool _failExchange;
     private WebApplicationFactory<BffController>? _factory;
 
@@ -57,6 +85,7 @@ public sealed class GatewayFixture : IAsyncLifetime
         }
 
         SetEnvironment("InternalApi__Key", InternalKey);
+        SetEnvironment("RateLimiting__PermitLimit", "100000");
         SetEnvironment("Jwt__PublicKey", Tokens.PublicKeyPem);
         SetEnvironment("Jwt__KeyId", TestTokens.KeyId);
         SetEnvironment("Jwt__Issuer", TestTokens.Issuer);
@@ -76,8 +105,39 @@ public sealed class GatewayFixture : IAsyncLifetime
         Client = _factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
     }
 
+    public HttpClient CreateClientWith(IReadOnlyDictionary<string, string> settings)
+    {
+        var previous = new Dictionary<string, string?>(StringComparer.Ordinal);
+        foreach (var (name, value) in settings)
+        {
+            previous[name] = Environment.GetEnvironmentVariable(name);
+            Environment.SetEnvironmentVariable(name, value);
+        }
+
+        try
+        {
+            var factory = new WebApplicationFactory<BffController>().WithWebHostBuilder(builder =>
+                builder.ConfigureTestServices(services =>
+                    services.AddSingleton<IStartupFilter>(new TestPeerStartupFilter())));
+            _extraFactories.Add(factory);
+            var client = factory.CreateClient(new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
+            _extraClients.Add(client);
+            return client;
+        }
+        finally
+        {
+            foreach (var (name, value) in previous)
+                Environment.SetEnvironmentVariable(name, value);
+        }
+    }
+
     public async Task DisposeAsync()
     {
+        foreach (var extraClient in _extraClients)
+            extraClient.Dispose();
+        foreach (var extraFactory in _extraFactories)
+            await extraFactory.DisposeAsync();
+
         Client?.Dispose();
         if (_factory is not null)
             await _factory.DisposeAsync();
