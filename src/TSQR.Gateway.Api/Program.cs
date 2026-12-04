@@ -109,18 +109,30 @@ builder.Services.Configure<ForwardedHeadersOptions>(options =>
 
 var permitLimit = builder.Configuration.GetValue("RateLimiting:PermitLimit", 120);
 var windowSeconds = builder.Configuration.GetValue("RateLimiting:WindowSeconds", 60);
+var exemptNetworks = (builder.Configuration.GetSection("RateLimiting:ExemptNetworks").Get<string[]>() ?? [])
+    .Select(System.Net.IPNetwork.Parse)
+    .ToArray();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
     options.GlobalLimiter = PartitionedRateLimiter.Create<HttpContext, string>(context =>
-        RateLimitPartition.GetFixedWindowLimiter(
-            context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+    {
+        var address = context.Connection.RemoteIpAddress;
+        if (address is { IsIPv4MappedToIPv6: true })
+            address = address.MapToIPv4();
+
+        if (address is not null && exemptNetworks.Any(network => network.Contains(address)))
+            return RateLimitPartition.GetNoLimiter("exempt");
+
+        return RateLimitPartition.GetFixedWindowLimiter(
+            address?.ToString() ?? "unknown",
             _ => new FixedWindowRateLimiterOptions
             {
                 PermitLimit = permitLimit,
                 Window = TimeSpan.FromSeconds(windowSeconds),
                 QueueLimit = 0,
-            }));
+            });
+    });
 });
 
 builder.Services.AddReverseProxy()
