@@ -18,4 +18,5 @@ ENV ASPNETCORE_URLS=http://0.0.0.0:8080
 
 COPY --from=build /app/publish .
 
+USER $APP_UID
 ENTRYPOINT ["dotnet", "TSQR.Gateway.Api.dll"]
