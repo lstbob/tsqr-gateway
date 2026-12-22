@@ -81,6 +81,10 @@ public sealed class ApiSteps(ScenarioState state)
     public void ThenTheResponseHeaderExists(string name) =>
         Assert.True(TryGetHeader(name, out _), $"The response has no header \"{name}\".");
 
+    [Then("the response header {string} does not exist")]
+    public void ThenTheResponseHeaderDoesNotExist(string name) =>
+        Assert.False(TryGetHeader(name, out _), $"The response has header \"{name}\".");
+
     private HttpResponseMessage Response => state.Response ?? throw new InvalidOperationException("No request was sent.");
 
     private async Task Send(HttpMethod method, string path, string? body, bool authorize = true)
