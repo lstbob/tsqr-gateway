@@ -60,6 +60,8 @@ public class ReverseProxyConfigTests
     [InlineData("appsettings.Docker.json", "support-tickets-read")]
     [InlineData("appsettings.json", "support-tickets-get")]
     [InlineData("appsettings.Docker.json", "support-tickets-get")]
+    [InlineData("appsettings.json", "support-ticket-comments")]
+    [InlineData("appsettings.Docker.json", "support-ticket-comments")]
     public void TicketRoute_RequiresAuthentication(string fileName, string routeId)
     {
         var configuration = Load(fileName);
@@ -69,6 +71,90 @@ public class ReverseProxyConfigTests
         Assert.NotNull(route);
         Assert.Equal("support", route["ClusterId"]);
         Assert.Equal("Authenticated", route["AuthorizationPolicy"]);
+    }
+
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void The_comment_route_targets_the_support_service_for_reading_and_adding_comments(string fileName)
+    {
+        var route = FindRoute(Load(fileName), "support-ticket-comments");
+
+        Assert.NotNull(route);
+        Assert.Equal("support", route["ClusterId"]);
+        Assert.Equal("/api/tickets/{id}/comments", route["Match:Path"]);
+        Assert.Equal("GET,POST", JoinedMethods(route));
+        Assert.Null(route["Metadata:TokenExchange"]);
+        Assert.False(route.GetSection("Transforms").Exists());
+    }
+
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void The_comment_route_is_not_public(string fileName)
+    {
+        var route = FindRoute(Load(fileName), "support-ticket-comments");
+
+        Assert.NotNull(route);
+        Assert.Equal("Authenticated", route["AuthorizationPolicy"]);
+    }
+
+    [Fact]
+    public void Both_configuration_files_hold_the_same_comment_route()
+    {
+        var fromJson = FindRoute(Load("appsettings.json"), "support-ticket-comments");
+        var fromDocker = FindRoute(Load("appsettings.Docker.json"), "support-ticket-comments");
+
+        Assert.NotNull(fromJson);
+        Assert.NotNull(fromDocker);
+        Assert.Equal(fromJson["ClusterId"], fromDocker["ClusterId"]);
+        Assert.Equal(fromJson["AuthorizationPolicy"], fromDocker["AuthorizationPolicy"]);
+        Assert.Equal(fromJson["Match:Path"], fromDocker["Match:Path"]);
+        Assert.Equal(JoinedMethods(fromJson), JoinedMethods(fromDocker));
+    }
+
+    [Theory]
+    [InlineData("appsettings.json", "support-tickets-read", "/api/tickets", "GET", "Authenticated")]
+    [InlineData("appsettings.json", "support-tickets-get", "/api/tickets/{id}", "GET", "Authenticated")]
+    [InlineData("appsettings.json", "support-tickets-submit", "/api/tickets", "POST", "Authenticated")]
+    [InlineData("appsettings.json", "support-admin", "/api/tickets/{**catch-all}", "PATCH", "Authenticated")]
+    [InlineData("appsettings.json", "support-incidents", "/api/incidents/{**catch-all}", "", "Authenticated")]
+    [InlineData("appsettings.Docker.json", "support-tickets-read", "/api/tickets", "GET", "Authenticated")]
+    [InlineData("appsettings.Docker.json", "support-tickets-get", "/api/tickets/{id}", "GET", "Authenticated")]
+    [InlineData("appsettings.Docker.json", "support-tickets-submit", "/api/tickets", "POST", "Authenticated")]
+    [InlineData("appsettings.Docker.json", "support-admin", "/api/tickets/{**catch-all}", "PATCH", "Authenticated")]
+    [InlineData("appsettings.Docker.json", "support-incidents", "/api/incidents/{**catch-all}", "", "Authenticated")]
+    public void The_other_support_routes_keep_their_paths_methods_and_policies(
+        string fileName, string routeId, string path, string methods, string policy)
+    {
+        var route = FindRoute(Load(fileName), routeId);
+
+        Assert.NotNull(route);
+        Assert.Equal("support", route["ClusterId"]);
+        Assert.Equal(path, route["Match:Path"]);
+        Assert.Equal(methods, JoinedMethods(route));
+        Assert.Equal(policy, route["AuthorizationPolicy"]);
+    }
+
+    [Theory]
+    [InlineData("appsettings.json", "support-public")]
+    [InlineData("appsettings.Docker.json", "support-public")]
+    [InlineData("appsettings.json", "support-uptime")]
+    [InlineData("appsettings.Docker.json", "support-uptime")]
+    [InlineData("appsettings.json", "support-team")]
+    [InlineData("appsettings.Docker.json", "support-team")]
+    [InlineData("appsettings.json", "support-content")]
+    [InlineData("appsettings.Docker.json", "support-content")]
+    [InlineData("appsettings.json", "support-contact")]
+    [InlineData("appsettings.Docker.json", "support-contact")]
+    [InlineData("appsettings.json", "support-health")]
+    [InlineData("appsettings.Docker.json", "support-health")]
+    public void The_public_support_routes_keep_the_anonymous_policy(string fileName, string routeId)
+    {
+        var route = FindRoute(Load(fileName), routeId);
+
+        Assert.NotNull(route);
+        Assert.Equal("Anonymous", route["AuthorizationPolicy"]);
     }
 
     [Theory]
@@ -358,6 +444,13 @@ public class ReverseProxyConfigTests
         mismatches.AddRange(listed.Except(seen).Select(key => $"missing:{key}"));
         return mismatches;
     }
+
+    private static IConfigurationSection? FindRoute(IConfiguration configuration, string routeId) =>
+        configuration.GetSection("ReverseProxy:Routes").GetChildren()
+            .SingleOrDefault(candidate => candidate.Key == routeId);
+
+    private static string JoinedMethods(IConfiguration route) =>
+        string.Join(",", route.GetSection("Match:Methods").GetChildren().Select(method => method.Value));
 
     private static IConfiguration Load(string fileName) =>
         new ConfigurationBuilder()
