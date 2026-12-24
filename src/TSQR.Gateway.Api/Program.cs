@@ -9,6 +9,7 @@ using OpenTelemetry.Trace;
 using TSQR.Common.WebApi;
 using TSQR.Gateway.Api.Observability;
 using TSQR.Gateway.Api.Security;
+using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -81,10 +82,10 @@ builder.Services.AddHttpClient(ServiceTokenExchange.HttpClientName, client =>
     client.Timeout = TimeSpan.FromSeconds(5);
 });
 
-if (string.IsNullOrWhiteSpace(builder.Configuration["InternalApi:Key"]))
+if (string.IsNullOrWhiteSpace(builder.Configuration["Autheo:ServiceCredential"]))
 {
     throw new InvalidOperationException(
-        "InternalApi:Key is required for gateway token exchange.");
+        "Autheo:ServiceCredential is required for gateway token exchange.");
 }
 
 builder.Services.AddTsqrJwtAuthentication(builder.Configuration);
@@ -137,7 +138,9 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
-    .AddTransforms(ServiceTokenExchangeTransform.Add);
+    .AddTransforms(ServiceTokenExchangeTransform.Add)
+    .AddTransforms(context =>
+        context.AddRequestHeaderRemove(ServiceTokenExchange.ServiceCredentialHeader));
 
 // Named HTTP clients used by the BffController so it is not pinned to
 // hard-coded localhost URLs. Addresses come from configuration ("Services"
@@ -178,6 +181,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.Map("/api/auth/change-email", () => Results.NotFound()).AllowAnonymous();
 app.MapReverseProxy();
 app.MapControllers();
 

@@ -32,11 +32,11 @@ public sealed class TestPeerStartupFilter : IStartupFilter
         };
 }
 
-public sealed record ExchangeCall(string? Audience, string? Bearer, string? InternalKey);
+public sealed record ExchangeCall(string? Audience, string? Bearer, string? ServiceCredential);
 
 public sealed class GatewayFixture : IAsyncLifetime
 {
-    public const string InternalKey = "integration-test-internal-key";
+    public const string ServiceCredential = "integration-test-gateway-credential";
 
     public static readonly string[] ClusterIds =
         ["autheo", "tool-lib", "support", "identity", "ui", "soup-kitchen", "communities", "learning"];
@@ -84,7 +84,7 @@ public sealed class GatewayFixture : IAsyncLifetime
                 clusterId == "autheo" ? HandleAutheo : null);
         }
 
-        SetEnvironment("InternalApi__Key", InternalKey);
+        SetEnvironment("Autheo__ServiceCredential", ServiceCredential);
         SetEnvironment("RateLimiting__PermitLimit", "100000");
         SetEnvironment("Jwt__PublicKey", Tokens.PublicKeyPem);
         SetEnvironment("Jwt__KeyId", TestTokens.KeyId);
@@ -191,13 +191,13 @@ public sealed class GatewayFixture : IAsyncLifetime
         bool fail;
         lock (_gate)
         {
-            _exchangeCalls.Add(new ExchangeCall(audience, bearer, request.InternalApiKey));
+            _exchangeCalls.Add(new ExchangeCall(audience, bearer, request.ServiceCredential));
             fail = _failExchange;
         }
 
-        if (request.InternalApiKey != InternalKey)
+        if (request.ServiceCredential != ServiceCredential)
         {
-            context.Response.StatusCode = StatusCodes.Status401Unauthorized;
+            context.Response.StatusCode = StatusCodes.Status403Forbidden;
             return true;
         }
 

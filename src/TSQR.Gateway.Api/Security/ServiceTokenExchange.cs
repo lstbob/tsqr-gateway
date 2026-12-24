@@ -15,10 +15,10 @@ public sealed class ServiceTokenExchange(
     ILogger<ServiceTokenExchange> logger) : IServiceTokenExchange
 {
     public const string HttpClientName = "autheo-token-exchange";
-    public const string InternalApiKeyHeader = "X-Internal-Api-Key";
+    public const string ServiceCredentialHeader = "X-Service-Credential";
     public const string ExchangePath = "/internal/auth/exchange";
 
-    private readonly string _internalApiKey = configuration["InternalApi:Key"] ?? string.Empty;
+    private readonly string _serviceCredential = configuration["Autheo:ServiceCredential"] ?? string.Empty;
 
     public async Task<string?> ExchangeAsync(
         string userAccessToken,
@@ -28,10 +28,10 @@ public sealed class ServiceTokenExchange(
         if (string.IsNullOrWhiteSpace(userAccessToken) || string.IsNullOrWhiteSpace(audience))
             return null;
 
-        if (string.IsNullOrWhiteSpace(_internalApiKey))
+        if (string.IsNullOrWhiteSpace(_serviceCredential))
         {
             logger.LogError(
-                "InternalApi:Key is not configured; refusing to exchange user tokens.");
+                "Autheo:ServiceCredential is not configured; refusing to exchange user tokens.");
             return null;
         }
 
@@ -45,7 +45,7 @@ public sealed class ServiceTokenExchange(
         var client = httpClientFactory.CreateClient(HttpClientName);
         using var request = new HttpRequestMessage(HttpMethod.Post, ExchangePath);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", userAccessToken);
-        request.Headers.Add(InternalApiKeyHeader, _internalApiKey);
+        request.Headers.Add(ServiceCredentialHeader, _serviceCredential);
         request.Content = JsonContent.Create(new ExchangeTokenRequest(audience));
 
         try
