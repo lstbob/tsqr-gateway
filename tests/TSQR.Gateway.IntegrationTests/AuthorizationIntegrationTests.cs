@@ -59,6 +59,7 @@ public sealed class AuthorizationIntegrationTests
         var exchange = Assert.Single(_fixture.ExchangeCalls);
         Assert.Equal("tsqr-identity", exchange.Audience);
         Assert.Equal(GatewayFixture.InternalKey, exchange.InternalKey);
+        Assert.Equal(GatewayFixture.ServiceCredential, exchange.ServiceCredential);
         Assert.Equal(userToken, exchange.Bearer);
         var forwarded = Assert.Single(_fixture.Service("identity").Requests);
         Assert.Equal("/api/profile/me", forwarded.Path);

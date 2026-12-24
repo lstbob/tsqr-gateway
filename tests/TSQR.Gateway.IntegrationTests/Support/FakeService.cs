@@ -15,6 +15,7 @@ public sealed record RecordedRequest(
     string PathAndQuery,
     string? Authorization,
     string? InternalApiKey,
+    string? ServiceCredential,
     string? CorrelationId,
     string Body);
 
@@ -110,6 +111,7 @@ public sealed class FakeService : IAsyncDisposable
             request.Path.Value + request.QueryString.Value,
             request.Headers.TryGetValue("Authorization", out var authorization) ? authorization.ToString() : null,
             request.Headers.TryGetValue("X-Internal-Api-Key", out var key) ? key.ToString() : null,
+            request.Headers.TryGetValue("X-Service-Credential", out var credential) ? credential.ToString() : null,
             request.Headers.TryGetValue("X-Correlation-Id", out var correlation) ? correlation.ToString() : null,
             body);
     }
