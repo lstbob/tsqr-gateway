@@ -62,4 +62,40 @@ public sealed class RoutingIntegrationTests
         Assert.Equal("/some-page", forwarded.Path);
         Assert.Null(forwarded.Authorization);
     }
+
+    [Theory]
+    [InlineData("/api/auth/change-email", true)]
+    [InlineData("/api/auth/change-email", false)]
+    [InlineData("/API/Auth/Change-Email/", true)]
+    [InlineData("/api/auth/change%2Demail", true)]
+    public async Task InternalEmailChange_Returns404_AndReachesNoService(string path, bool signedIn)
+    {
+        using var request = _fixture.Request(
+            HttpMethod.Post, path, signedIn ? _fixture.Tokens.CreateValid() : null);
+        request.Headers.Add("X-Service-Credential", "leaked-credential");
+
+        var response = await _fixture.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.NotFound, response.StatusCode);
+        foreach (var service in _fixture.AllServices)
+            Assert.Empty(service.Requests);
+        Assert.Empty(_fixture.ExchangeCalls);
+    }
+
+    [Theory]
+    [InlineData("/api/auth/me", "autheo", true)]
+    [InlineData("/api/auth/health", "autheo", false)]
+    [InlineData("/api/apps", "support", false)]
+    public async Task ServiceCredentialFromAClient_IsNotForwarded(string path, string service, bool signedIn)
+    {
+        using var request = _fixture.Request(
+            HttpMethod.Get, path, signedIn ? _fixture.Tokens.CreateValid() : null);
+        request.Headers.Add("X-Service-Credential", "leaked-credential");
+
+        var response = await _fixture.Client.SendAsync(request);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var forwarded = _fixture.Service(service).Requests.Single(r => r.Path == path);
+        Assert.Null(forwarded.ServiceCredential);
+    }
 }

@@ -9,6 +9,7 @@ using OpenTelemetry.Trace;
 using TSQR.Common.WebApi;
 using TSQR.Gateway.Api.Observability;
 using TSQR.Gateway.Api.Security;
+using Yarp.ReverseProxy.Transforms;
 
 var builder = WebApplication.CreateBuilder(args);
 
@@ -137,7 +138,9 @@ builder.Services.AddRateLimiter(options =>
 
 builder.Services.AddReverseProxy()
     .LoadFromConfig(builder.Configuration.GetSection("ReverseProxy"))
-    .AddTransforms(ServiceTokenExchangeTransform.Add);
+    .AddTransforms(ServiceTokenExchangeTransform.Add)
+    .AddTransforms(context =>
+        context.AddRequestHeaderRemove(ServiceTokenExchange.ServiceCredentialHeader));
 
 // Named HTTP clients used by the BffController so it is not pinned to
 // hard-coded localhost URLs. Addresses come from configuration ("Services"
@@ -178,6 +181,7 @@ app.UseRateLimiter();
 app.UseAuthentication();
 app.UseAuthorization();
 
+app.Map("/api/auth/change-email", () => Results.NotFound()).AllowAnonymous();
 app.MapReverseProxy();
 app.MapControllers();
 
