@@ -16,9 +16,11 @@ public sealed class ServiceTokenExchange(
 {
     public const string HttpClientName = "autheo-token-exchange";
     public const string InternalApiKeyHeader = "X-Internal-Api-Key";
+    public const string ServiceCredentialHeader = "X-Service-Credential";
     public const string ExchangePath = "/internal/auth/exchange";
 
     private readonly string _internalApiKey = configuration["InternalApi:Key"] ?? string.Empty;
+    private readonly string _serviceCredential = configuration["Autheo:ServiceCredential"] ?? string.Empty;
 
     public async Task<string?> ExchangeAsync(
         string userAccessToken,
@@ -46,6 +48,8 @@ public sealed class ServiceTokenExchange(
         using var request = new HttpRequestMessage(HttpMethod.Post, ExchangePath);
         request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", userAccessToken);
         request.Headers.Add(InternalApiKeyHeader, _internalApiKey);
+        if (!string.IsNullOrWhiteSpace(_serviceCredential))
+            request.Headers.Add(ServiceCredentialHeader, _serviceCredential);
         request.Content = JsonContent.Create(new ExchangeTokenRequest(audience));
 
         try

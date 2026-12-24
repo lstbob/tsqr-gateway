@@ -28,6 +28,7 @@ public class ServiceTokenExchangeTests
         Assert.Equal(ServiceTokenExchange.ExchangePath, request.Path);
         Assert.Equal("Bearer user-token", request.Authorization);
         Assert.Equal("internal-key", request.InternalApiKey);
+        Assert.Equal("gateway-credential", request.ServiceCredential);
         Assert.Contains("\"audience\":\"tsqr-tool-lib\"", request.Body);
     }
 
@@ -84,6 +85,7 @@ public class ServiceTokenExchangeTests
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
                 ["InternalApi:Key"] = internalApiKey,
+                ["Autheo:ServiceCredential"] = "gateway-credential",
             })
             .Build();
         var factory = new FakeHttpClientFactory(
@@ -107,6 +109,7 @@ public class ServiceTokenExchangeTests
         string Path,
         string? Authorization,
         string? InternalApiKey,
+        string? ServiceCredential,
         string Body);
 
     private sealed class StubHandler(
@@ -126,10 +129,16 @@ public class ServiceTokenExchangeTests
                 out var values)
                 ? values.Single()
                 : null;
+            var serviceCredential = request.Headers.TryGetValues(
+                ServiceTokenExchange.ServiceCredentialHeader,
+                out var credentials)
+                ? credentials.Single()
+                : null;
             Requests.Add(new CapturedRequest(
                 request.RequestUri?.AbsolutePath ?? string.Empty,
                 request.Headers.Authorization?.ToString(),
                 internalApiKey,
+                serviceCredential,
                 body));
             return responder(request);
         }
