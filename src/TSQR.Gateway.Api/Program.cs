@@ -81,10 +81,10 @@ builder.Services.AddHttpClient(ServiceTokenExchange.HttpClientName, client =>
     client.Timeout = TimeSpan.FromSeconds(5);
 });
 
-if (string.IsNullOrWhiteSpace(builder.Configuration["InternalApi:Key"]))
+if (string.IsNullOrWhiteSpace(builder.Configuration["Autheo:ServiceCredential"]))
 {
     throw new InvalidOperationException(
-        "InternalApi:Key is required for gateway token exchange.");
+        "Autheo:ServiceCredential is required for gateway token exchange.");
 }
 
 builder.Services.AddTsqrJwtAuthentication(builder.Configuration);

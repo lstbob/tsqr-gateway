@@ -17,7 +17,7 @@ public class ServiceTokenExchangeTests
             accessToken = "service-token",
             expiresAt = DateTime.UtcNow.AddMinutes(5),
         }));
-        var exchange = CreateExchange(handler, "internal-key");
+        var exchange = CreateExchange(handler, "gateway-credential");
 
         var first = await exchange.ExchangeAsync("user-token", ServiceAudiences.ToolLib);
         var second = await exchange.ExchangeAsync("user-token", ServiceAudiences.ToolLib);
@@ -27,7 +27,7 @@ public class ServiceTokenExchangeTests
         var request = Assert.Single(handler.Requests);
         Assert.Equal(ServiceTokenExchange.ExchangePath, request.Path);
         Assert.Equal("Bearer user-token", request.Authorization);
-        Assert.Equal("internal-key", request.InternalApiKey);
+        Assert.False(request.HasInternalApiKey);
         Assert.Equal("gateway-credential", request.ServiceCredential);
         Assert.Contains("\"audience\":\"tsqr-tool-lib\"", request.Body);
     }
@@ -37,7 +37,7 @@ public class ServiceTokenExchangeTests
     {
         var handler = new StubHandler(
             _ => new HttpResponseMessage(HttpStatusCode.Unauthorized));
-        var exchange = CreateExchange(handler, "internal-key");
+        var exchange = CreateExchange(handler, "gateway-credential");
 
         var result = await exchange.ExchangeAsync("user-token", ServiceAudiences.Support);
 
@@ -46,7 +46,7 @@ public class ServiceTokenExchangeTests
     }
 
     [Fact]
-    public async Task ExchangeAsync_WithoutInternalApiKey_FailsClosed()
+    public async Task ExchangeAsync_WithoutServiceCredential_FailsClosed()
     {
         var handler = new StubHandler(
             _ => Json(new
@@ -54,7 +54,7 @@ public class ServiceTokenExchangeTests
                 accessToken = "service-token",
                 expiresAt = DateTime.UtcNow.AddMinutes(5),
             }));
-        var exchange = CreateExchange(handler, internalApiKey: null);
+        var exchange = CreateExchange(handler, serviceCredential: null);
 
         var result = await exchange.ExchangeAsync("user-token", ServiceAudiences.ToolLib);
 
@@ -79,13 +79,12 @@ public class ServiceTokenExchangeTests
 
     private static ServiceTokenExchange CreateExchange(
         StubHandler handler,
-        string? internalApiKey)
+        string? serviceCredential)
     {
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(new Dictionary<string, string?>
             {
-                ["InternalApi:Key"] = internalApiKey,
-                ["Autheo:ServiceCredential"] = "gateway-credential",
+                ["Autheo:ServiceCredential"] = serviceCredential,
             })
             .Build();
         var factory = new FakeHttpClientFactory(
@@ -108,7 +107,7 @@ public class ServiceTokenExchangeTests
     private sealed record CapturedRequest(
         string Path,
         string? Authorization,
-        string? InternalApiKey,
+        bool HasInternalApiKey,
         string? ServiceCredential,
         string Body);
 
@@ -124,11 +123,6 @@ public class ServiceTokenExchangeTests
             var body = request.Content is null
                 ? string.Empty
                 : await request.Content.ReadAsStringAsync(cancellationToken);
-            var internalApiKey = request.Headers.TryGetValues(
-                ServiceTokenExchange.InternalApiKeyHeader,
-                out var values)
-                ? values.Single()
-                : null;
             var serviceCredential = request.Headers.TryGetValues(
                 ServiceTokenExchange.ServiceCredentialHeader,
                 out var credentials)
@@ -137,7 +131,7 @@ public class ServiceTokenExchangeTests
             Requests.Add(new CapturedRequest(
                 request.RequestUri?.AbsolutePath ?? string.Empty,
                 request.Headers.Authorization?.ToString(),
-                internalApiKey,
+                request.Headers.Contains("X-Internal-Api-Key"),
                 serviceCredential,
                 body));
             return responder(request);
