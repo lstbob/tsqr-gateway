@@ -328,7 +328,7 @@ public class ReverseProxyConfigTests
 
     private static readonly string[] PublicRoutes =
     [
-        "autheo POST /api/auth/register",
+        "identity POST /api/auth/register",
         "autheo POST /api/auth/login",
         "autheo POST /api/auth/refresh",
         "autheo GET /api/auth/health",
@@ -394,6 +394,17 @@ public class ReverseProxyConfigTests
         var mismatches = CompareWithPublicList(configuration);
 
         Assert.Contains("support-team", mismatches);
+    }
+
+    [Theory]
+    [InlineData("appsettings.json")]
+    [InlineData("appsettings.Docker.json")]
+    public void The_registration_goes_to_the_registration_path_of_identity(string fileName)
+    {
+        var route = Load(fileName).GetSection("ReverseProxy:Routes:identity-auth-register");
+
+        Assert.Equal("identity", route["ClusterId"]);
+        Assert.Equal("/api/users/register", Assert.Single(route.GetSection("Transforms").GetChildren())["PathSet"]);
     }
 
     [Fact]

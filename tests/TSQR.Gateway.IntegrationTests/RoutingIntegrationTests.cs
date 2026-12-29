@@ -1,4 +1,5 @@
 using System.Net;
+using System.Net.Http.Json;
 using System.Text.Json;
 using TSQR.Gateway.IntegrationTests.Support;
 
@@ -27,6 +28,21 @@ public sealed class RoutingIntegrationTests
         Assert.Equal("GET", forwarded.Method);
         Assert.Equal("/api/apps", forwarded.Path);
         Assert.Null(forwarded.Authorization);
+        Assert.Empty(_fixture.ExchangeCalls);
+    }
+
+    [Fact]
+    public async Task Registration_IsPublic_AndReachesIdentity_OnItsOwnPath()
+    {
+        var response = await _fixture.Client.PostAsJsonAsync(
+            "/api/auth/register", new { email = "new.person@example.org", fullName = "New Person" });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var forwarded = Assert.Single(_fixture.Service("identity").Requests);
+        Assert.Equal("POST", forwarded.Method);
+        Assert.Equal("/api/users/register", forwarded.Path);
+        Assert.Null(forwarded.Authorization);
+        Assert.Empty(_fixture.Service("autheo").Requests);
         Assert.Empty(_fixture.ExchangeCalls);
     }
 
